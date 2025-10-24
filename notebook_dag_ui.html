@@ -1,0 +1,224 @@
+
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>SMPO Workflow Widget Explorer — DAG View</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0c10; color: #eaf0f6; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+
+.toolbar { display:flex; gap:12px; align-items:center; padding: 10px 16px; border-bottom:1px solid #1f2833; position: sticky; top: 0; background:#0b0c10; z-index:3; }
+.toolbar input[type="text"] { background:#0d1117; border:1px solid #1f2833; border-radius:10px; padding:8px 10px; color:#eaf0f6; width: 280px; }
+.toolbar select, .toolbar label { font-size: 12px; color:#c8d3e3; }
+
+.wrapper { display:grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
+.sidebar { border-right:1px solid #1f2833; padding: 14px; position: sticky; top: 44px; height: calc(100vh - 44px); overflow:auto; }
+.sidebar h2 { margin: 6px 0 12px; font-size: 16px; }
+.q { color:#9fb3c8; font-size: 12px; margin-top: 12px; }
+.a { color:#eaf0f6; font-size: 13px; }
+.src { margin-top: 8px; font-size: 12px; color:#cdd8ea; background:#0d1117; border:1px solid #1f2833; border-radius:8px; padding:8px; max-height: 240px; overflow:auto; white-space: pre-wrap; }
+
+.canvas-wrap { position: relative; overflow: auto; background: #0b0c10; }
+svg { width: 2000px; height: 1200px; } /* large canvas; scrollable */
+.node { fill: #11131a; stroke: #1f2833; stroke-width: 1; rx: 12; ry: 12; }
+.node.selected { stroke: #66d9ef; stroke-width: 2; }
+.node-title { font-weight: 600; font-size: 11px; fill: #eaf0f6; }
+.node-sub { font-size: 10px; fill: #9fb3c8; }
+.edge { stroke: #66d9ef; stroke-width: 1.6; fill: none; opacity: 0.9; marker-end: url(#arrow); }
+.edge-label { fill: #b8c7e0; font-size: 9px; paint-order: stroke; stroke: #0b0c10; stroke-width: 2; }
+.badge { font-size: 9px; fill: #c8e1ff; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <input type="text" id="search" placeholder="Search title, vars, tags…" />
+  <label>Tag:
+    <select id="tagFilter"><option value="">(any)</option></select>
+  </label>
+  <label>Control:
+    <select id="controlFilter">
+      <option value="">(any)</option>
+      <option value="loop">loop</option>
+      <option value="branch">branch</option>
+    </select>
+  </label>
+  <div class="toggles">
+    <label><input type="checkbox" id="showMarkdown" checked> markdown</label>
+    <label><input type="checkbox" id="showRaw" checked> raw</label>
+    <label><input type="checkbox" id="showCode" checked> code</label>
+  </div>
+</div>
+
+<div class="wrapper">
+  <aside class="sidebar">
+    <h2>DAG Inspector</h2>
+    <div class="a small">Click a node to inspect.</div>
+    <div class="q">Node</div>
+    <div class="a" id="a-title">—</div>
+    <div class="q">Tags / Control</div>
+    <div class="a" id="a-tags">—</div>
+    <div class="q">Inputs</div>
+    <div class="a" id="a-in">—</div>
+    <div class="q">Outputs</div>
+    <div class="a" id="a-out">—</div>
+    <div class="q">Code</div>
+    <div class="a"><pre id="a-src" class="src">—</pre></div>
+  </aside>
+
+  <div class="canvas-wrap">
+    <svg id="canvas">
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto-start-reverse">
+          <path d="M0,0 L10,4 L0,8 z" fill="#66d9ef"></path>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<script>
+const DATA = {"cells": [{"index": 0, "type": "markdown", "title": "Iris ML Pipeline \u2014 Loops & Branching", "tags": ["overview"], "reads": [], "writes": [], "control": [], "source": "# Iris ML Pipeline \u2014 Loops & Branching\n\nThis version demonstrates:\n- a **retry loop** that re-trains until a target metric is achieved (or tries N times)\n- an **IF/ELSE branch** that switches between `train` mode and `transform`-only mode\n"}, {"index": 1, "type": "code", "title": "Config", "tags": ["config"], "reads": ["MAX_TRIES", "MODE", "TARGET_ACCURACY"], "writes": ["MAX_TRIES", "MODE", "TARGET_ACCURACY"], "control": [], "source": "# Config\nMODE = \"train\"  # options: \"train\" or \"transform\"\nTARGET_ACCURACY = 0.9\nMAX_TRIES = 5  # loop up to this many times to hit target metric\n\nprint(f\"MODE={MODE}, TARGET_ACCURACY={TARGET_ACCURACY}, MAX_TRIES={MAX_TRIES}\")\n"}, {"index": 2, "type": "code", "title": "Imports & setup", "tags": ["setup"], "reads": ["ARTIFACT_DIR", "Path"], "writes": ["ARTIFACT_DIR", "LogisticRegression", "MinMaxScaler", "Path", "Pipeline", "StandardScaler", "accuracy_score", "classification_report", "confusion_matrix", "datetime", "joblib", "json", "load_iris", "np", "pd", "train_test_split"], "control": [], "source": "# Imports & setup\nfrom pathlib import Path\nfrom datetime import datetime\nimport json\n\nimport numpy as np\nimport pandas as pd\n\nfrom sklearn.datasets import load_iris\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler, MinMaxScaler\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score, classification_report, confusion_matrix\nimport joblib\n\nARTIFACT_DIR = Path(\"artifacts\")\nARTIFACT_DIR.mkdir(parents=True, exist_ok=True)\n\nprint(\"Artifacts dir:\", ARTIFACT_DIR.resolve())\n"}, {"index": 3, "type": "code", "title": "Load data", "tags": ["data", "load"], "reads": ["df", "iris", "load_iris"], "writes": ["df", "iris"], "control": [], "source": "# Load data\niris = load_iris(as_frame=True)\ndf = iris.frame.copy()\ndf.head()\n"}, {"index": 4, "type": "code", "title": "Transform function that can switch strategies", "tags": ["transform"], "reads": ["MinMaxScaler", "StandardScaler", "X", "X_mm_scaled", "X_scaled", "X_std_scaled", "c", "df", "feature_cols", "out", "scaler", "strategy", "transform_data", "y"], "writes": ["X", "X_mm", "X_mm_scaled", "X_scaled", "X_std", "X_std_scaled", "c", "feature_cols", "out", "scaler", "scaler_mm", "scaler_std", "y"], "control": ["branch", "loop"], "source": "# Transform function that can switch strategies\ndef transform_data(df, strategy=\"standard\"):\n    out = df.copy()\n    out['petal_ratio'] = out['petal length (cm)'] / (out['petal width (cm)'] + 1e-6)\n    out['sepal_ratio'] = out['sepal length (cm)'] / (out['sepal width (cm)'] + 1e-6)\n    feature_cols = [c for c in out.columns if c != 'target']\n    X = out[feature_cols]\n    y = out['target']\n    if strategy == \"standard\":\n        scaler = StandardScaler()\n    else:\n        scaler = MinMaxScaler()\n    X_scaled = scaler.fit_transform(X)\n    return X, y, X_scaled, scaler\n\n# Quick demo of both strategies\nX_std, y, X_std_scaled, scaler_std = transform_data(df, strategy=\"standard\")\nX_mm, y, X_mm_scaled, scaler_mm = transform_data(df, strategy=\"minmax\")\nprint(\"standard scaled shape:\", X_std_scaled.shape, \"minmax scaled shape:\", X_mm_scaled.shape)\n"}, {"index": 5, "type": "code", "title": "Train function", "tags": ["function", "ml"], "reads": ["C", "LogisticRegression", "Pipeline", "X_train", "pipe", "random_state", "y_train"], "writes": ["pipe"], "control": [], "source": "# Train function\ndef build_and_train_model(X_train, y_train, C=1.0, max_iter=200, random_state=None):\n    pipe = Pipeline(steps=[\n        ('clf', LogisticRegression(max_iter=200, C=C, random_state=random_state))\n    ])\n    pipe.fit(X_train, y_train)\n    return pipe\n"}, {"index": 6, "type": "code", "title": "IF/ELSE branching", "tags": ["branch", "mode"], "reads": ["ARTIFACT_DIR", "MODE", "X_scaled", "df", "i", "out_path", "pd", "trans_df", "transform_data", "y"], "writes": ["X", "X_scaled", "i", "out_path", "scaler", "trans_df", "y"], "control": ["branch", "loop"], "source": "# IF/ELSE branching\nif MODE == \"transform\":\n    # Only perform transforms and save a transformed CSV\n    X, y, X_scaled, scaler = transform_data(df, strategy=\"standard\")\n    trans_df = pd.DataFrame(X_scaled, columns=[f\"f{i}\" for i in range(X_scaled.shape[1])])\n    trans_df[\"target\"] = y.values\n    out_path = ARTIFACT_DIR / \"iris_transformed_standard.csv\"\n    trans_df.to_csv(out_path, index=False)\n    print(\"Saved transformed dataset to:\", out_path)\nelse:\n    # TRAIN PIPELINE\n    # You can swap strategy between tries if you'd like\n    pass\n"}, {"index": 7, "type": "code", "title": "Train loop only runs when MODE != 'transform'", "tags": ["loop", "retry"], "reads": ["C_val", "MAX_TRIES", "MODE", "TARGET_ACCURACY", "X_scaled", "X_test", "X_train", "acc", "accuracy_score", "best_acc", "best_try", "build_and_train_model", "df", "i", "model", "results", "rs", "train_test_split", "transform_data", "y", "y_pred", "y_test", "y_train"], "writes": ["C_val", "X", "X_scaled", "X_test", "X_train", "acc", "best_acc", "best_model", "best_try", "i", "model", "results", "rs", "scaler", "y", "y_pred", "y_test", "y_train"], "control": ["branch", "loop"], "source": "# Train loop only runs when MODE != 'transform'\nresults = {}\nif MODE != \"transform\":\n    # Base split (kept outside retry loop for reproducibility)\n    X, y, X_scaled, scaler = transform_data(df, strategy=\"standard\")\n    X_train, X_test, y_train, y_test = train_test_split(\n        X_scaled, y, test_size=0.2, random_state=42, stratify=y\n    )\n\n    best_acc = -1.0\n    best_model = None\n    best_try = -1\n\n    for i in range(1, MAX_TRIES + 1):\n        # Example of varying something across attempts: C and random_state\n        C_val = 0.5 + 0.5 * i\n        rs = 40 + i\n\n        model = build_and_train_model(X_train, y_train, C=C_val, random_state=rs)\n        y_pred = model.predict(X_test)\n        acc = accuracy_score(y_test, y_pred)\n\n        print(f\"Try {i}: C={C_val:.2f}, random_state={rs} -> acc={acc:.4f}\")\n        if acc > best_acc:\n            best_acc = acc\n            best_model = model\n            best_try = i\n\n        # Early exit once target met\n        if acc >= TARGET_ACCURACY:\n            print(\"Target reached. Stopping early.\")\n            break\n\n    results = {\n        \"best_try\": best_try,\n        \"best_accuracy\": float(best_acc),\n    }\n    print(\"Best result:\", results)\n"}, {"index": 8, "type": "code", "title": "Persist artifacts if we trained", "tags": ["persist", "artifacts"], "reads": ["ARTIFACT_DIR", "MODE", "best_model", "datetime", "f", "joblib", "json", "metrics", "metrics_path", "model_path", "results", "timestamp"], "writes": ["datetime", "f", "metrics", "metrics_path", "model_path", "timestamp"], "control": ["branch"], "source": "# Persist artifacts if we trained\nif MODE != \"transform\":\n    from datetime import datetime\n    timestamp = datetime.utcnow().strftime(\"%Y%m%dT%H%M%SZ\")\n    metrics = {\"timestamp_utc\": timestamp, **results}\n\n    model_path = ARTIFACT_DIR / f\"model_logreg_best_{timestamp}.joblib\"\n    joblib.dump(best_model, model_path)\n\n    metrics_path = ARTIFACT_DIR / f\"metrics_{timestamp}.json\"\n    with open(metrics_path, \"w\") as f:\n        json.dump(metrics, f, indent=2)\n\n    print(\"Saved model to:\", model_path)\n    print(\"Saved metrics to:\", metrics_path)\n"}, {"index": 9, "type": "code", "title": "Inference example", "tags": ["inference"], "reads": ["MODE", "X_test", "best_model", "pd", "preds", "sample"], "writes": ["pd", "preds", "sample"], "control": ["branch"], "source": "# Inference example\nif MODE != \"transform\":\n    import pandas as pd\n    sample = X_test[:5]\n    preds = best_model.predict(sample)\n    pd.DataFrame({\"pred\": preds})\n"}], "edges": [{"from": 2, "to": 3, "var": "load_iris"}, {"from": 2, "to": 4, "var": "MinMaxScaler"}, {"from": 2, "to": 4, "var": "StandardScaler"}, {"from": 3, "to": 4, "var": "df"}, {"from": 2, "to": 5, "var": "LogisticRegression"}, {"from": 2, "to": 5, "var": "Pipeline"}, {"from": 2, "to": 6, "var": "ARTIFACT_DIR"}, {"from": 1, "to": 6, "var": "MODE"}, {"from": 4, "to": 6, "var": "X_scaled"}, {"from": 3, "to": 6, "var": "df"}, {"from": 2, "to": 6, "var": "pd"}, {"from": 4, "to": 6, "var": "y"}, {"from": 1, "to": 7, "var": "MAX_TRIES"}, {"from": 1, "to": 7, "var": "MODE"}, {"from": 1, "to": 7, "var": "TARGET_ACCURACY"}, {"from": 6, "to": 7, "var": "X_scaled"}, {"from": 2, "to": 7, "var": "accuracy_score"}, {"from": 3, "to": 7, "var": "df"}, {"from": 6, "to": 7, "var": "i"}, {"from": 2, "to": 7, "var": "train_test_split"}, {"from": 6, "to": 7, "var": "y"}, {"from": 2, "to": 8, "var": "ARTIFACT_DIR"}, {"from": 1, "to": 8, "var": "MODE"}, {"from": 7, "to": 8, "var": "best_model"}, {"from": 2, "to": 8, "var": "datetime"}, {"from": 2, "to": 8, "var": "joblib"}, {"from": 2, "to": 8, "var": "json"}, {"from": 7, "to": 8, "var": "results"}, {"from": 1, "to": 9, "var": "MODE"}, {"from": 7, "to": 9, "var": "X_test"}, {"from": 7, "to": 9, "var": "best_model"}, {"from": 2, "to": 9, "var": "pd"}], "columns": [[0, 1, 2], [3, 5], [4], [6], [7], [8, 9]]};
+
+const state = {
+  filter: { tag: "", control: "", search: "", show: { code: true, markdown: true, raw: true } },
+  selected: null
+};
+
+function unique(arr) { return Array.from(new Set(arr)); }
+
+function buildTagOptions() {
+  const sel = document.getElementById('tagFilter');
+  const all = unique(DATA.cells.flatMap(c => c.tags || []));
+  all.forEach(t => { const opt = document.createElement('option'); opt.value = t; opt.textContent = t; sel.appendChild(opt); });
+}
+
+function matchFilters(c) {
+  if (!state.filter.show[c.type]) return false;
+  if (state.filter.tag && !(c.tags||[]).includes(state.filter.tag)) return false;
+  if (state.filter.control && !(c.control||[]).includes(state.filter.control)) return false;
+  if (state.filter.search) {
+    const s = state.filter.search.toLowerCase();
+    const hay = [c.title, ...(c.tags||[]), ...(c.control||[]), ...(c.reads||[]), ...(c.writes||[])].join(" ").toLowerCase();
+    if (!hay.includes(s)) return false;
+  }
+  return true;
+}
+
+function layout() {
+  // Compute node positions by column; distribute vertically
+  const cols = DATA.columns.map(col => col.filter(i => matchFilters(DATA.cells[i])));
+  const positions = {}
+  const colW = 280, colGap = 140, rowH = 110;
+  let maxRows = 0
+  cols.forEach((col, ci) => {
+    maxRows = Math.max(maxRows, col.length);
+    col.forEach((idx, ri) => { positions[idx] = [ci*(colW+colGap)+80, ri*rowH+80]; })
+  });
+  return positions;
+}
+
+function render() {
+  const svg = document.getElementById('canvas');
+  // Clear
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  // Re-add defs
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML = '<marker id="arrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto-start-reverse"><path d="M0,0 L10,4 L0,8 z" fill="#66d9ef"></path></marker>';
+  svg.appendChild(defs);
+
+  const pos = layout();
+
+  // Draw edges
+  DATA.edges.forEach(e => {
+    if (!matchFilters(DATA.cells[e.from]) || !matchFilters(DATA.cells[e.to])) return;
+    const [x1,y1] = pos[e.from];
+    const [x2,y2] = pos[e.to];
+    if (x1===undefined || x2===undefined) return;
+    const dx = Math.max(40, (x2-x1)*0.5);
+    const d = `M ${x1+120} ${y1+30} C ${x1+120+dx} ${y1+30}, ${x2-dx} ${y2+30}, ${x2} ${y2+30}`;
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', d);
+    path.setAttribute('class','edge');
+    svg.appendChild(path);
+
+    const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+    label.setAttribute('x', (x1+x2)/2 + 20);
+    label.setAttribute('y', (y1+y2)/2 + 20);
+    label.setAttribute('class','edge-label');
+    label.textContent = e.var;
+    svg.appendChild(label);
+  });
+
+  // Draw nodes
+  Object.entries(pos).forEach(([idxStr, p]) => {
+    const idx = parseInt(idxStr,10);
+    const c = DATA.cells[idx];
+    const [x,y] = p;
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('data-index', idx);
+    g.style.cursor = 'pointer';
+    g.addEventListener('click', () => select(idx));
+    svg.appendChild(g);
+
+    const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', 120); rect.setAttribute('height', 60);
+    rect.setAttribute('rx', 12); rect.setAttribute('ry', 12);
+    rect.setAttribute('class','node' + (state.selected===idx ? ' selected' : ''));
+    g.appendChild(rect);
+
+    const title = document.createElementNS('http://www.w3.org/2000/svg','text');
+    title.setAttribute('x', x+8); title.setAttribute('y', y+18); title.setAttribute('class','node-title');
+    title.textContent = `#${idx} • ${c.type}`;
+    g.appendChild(title);
+
+    const sub = document.createElementNS('http://www.w3.org/2000/svg','text');
+    sub.setAttribute('x', x+8); sub.setAttribute('y', y+34); sub.setAttribute('class','node-sub');
+    sub.textContent = (c.title||'').slice(0,28);
+    g.appendChild(sub);
+
+    const tags = (c.tags||[]).slice(0,2).join(', ');
+    if (tags) {
+      const tg = document.createElementNS('http://www.w3.org/2000/svg','text');
+      tg.setAttribute('x', x+8); tg.setAttribute('y', y+50); tg.setAttribute('class','node-sub');
+      tg.textContent = tags;
+      g.appendChild(tg);
+    }
+  });
+
+  // Resize canvas bounds to fit content
+  let maxX = 0, maxY = 0;
+  Object.values(pos).forEach(([x,y]) => { maxX = Math.max(maxX, x+200); maxY = Math.max(maxY, y+200); });
+  svg.setAttribute('width', Math.max(800, maxX));
+  svg.setAttribute('height', Math.max(600, maxY));
+}
+
+function select(idx) {
+  state.selected = idx;
+  const c = DATA.cells[idx];
+  document.getElementById('a-title').textContent = `#${c.index} • ${c.type} • ${c.title}`;
+  const tags = [...(c.tags||[]), ...(c.control||[])];
+  document.getElementById('a-tags').textContent = (tags.length ? tags.join(', ') : '—');
+  document.getElementById('a-in').textContent = (c.reads&&c.reads.length? c.reads.join(', ') : '—');
+  document.getElementById('a-out').textContent = (c.writes&&c.writes.length? c.writes.join(', ') : '—');
+  document.getElementById('a-src').textContent = c.source || '—';
+  render();
+}
+
+function init() {
+  buildTagOptions();
+  render();
+
+  document.getElementById('tagFilter').addEventListener('change', e => { state.filter.tag = e.target.value; render(); });
+  document.getElementById('controlFilter').addEventListener('change', e => { state.filter.control = e.target.value; render(); });
+  document.getElementById('search').addEventListener('input', e => { state.filter.search = e.target.value; render(); });
+  document.getElementById('showMarkdown').addEventListener('change', e => { state.filter.show.markdown = e.target.checked; render(); });
+  document.getElementById('showRaw').addEventListener('change', e => { state.filter.show.raw = e.target.checked; render(); });
+  document.getElementById('showCode').addEventListener('change', e => { state.filter.show.code = e.target.checked; render(); });
+}
+
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
